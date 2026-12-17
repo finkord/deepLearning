@@ -300,6 +300,7 @@ def fit_model(
     use_amp: bool = True,
     log_dir: str | Path | None = None,
     freeze_backbone_epochs: int = 0,
+    label_smoothing: float = 0.0,
 ) -> dict[str, Any]:
     """Train a model with AdamW, ReduceLROnPlateau, EarlyStopping, and checkpointing."""
     if epochs < 1:
@@ -307,6 +308,10 @@ def fit_model(
     if freeze_backbone_epochs < 0:
         raise ValueError(
             f"freeze_backbone_epochs must be >= 0, got {freeze_backbone_epochs}."
+        )
+    if not (0.0 <= label_smoothing < 1.0):
+        raise ValueError(
+            f"label_smoothing must be in [0.0, 1.0), got {label_smoothing}."
         )
 
     resolved_device = torch.device(device)
@@ -318,7 +323,7 @@ def fit_model(
     resolved_classes = list(class_names) if class_names is not None else _resolve_default_class_names()
     num_classes = len(resolved_classes)
 
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(label_smoothing=label_smoothing)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=0.5, patience=max(1, patience // 2)
@@ -384,6 +389,7 @@ def fit_model(
                 "num_classes": int(num_classes),
                 "class_names": list(resolved_classes),
                 "img_size": int(img_size),
+                "label_smoothing": float(label_smoothing),
                 "best_epoch": best_epoch,
                 "best_val_loss": best_val_loss,
                 "best_val_acc": best_val_acc,
@@ -410,6 +416,7 @@ def fit_model(
         "num_classes": int(num_classes),
         "class_names": list(resolved_classes),
         "img_size": int(img_size),
+        "label_smoothing": float(label_smoothing),
         "best_epoch": int(best_epoch),
         "best_val_loss": float(best_val_loss),
         "best_val_acc": float(best_val_acc),
@@ -489,6 +496,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Number of initial epochs to freeze backbone weights.",
     )
     parser.add_argument(
+        "--label-smoothing",
+        type=float,
+        default=0.0,
+        help="Label smoothing factor for CrossEntropyLoss (e.g. 0.1).",
+    )
+    parser.add_argument(
         "--no-amp",
         action="store_true",
         help="Disable CUDA automatic mixed precision.",
@@ -543,6 +556,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         use_amp=not args.no_amp,
         log_dir=args.log_dir,
         freeze_backbone_epochs=args.freeze_backbone_epochs,
+        label_smoothing=args.label_smoothing,
     )
 
     test_loader = loaders.get("test")

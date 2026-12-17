@@ -96,10 +96,12 @@ class TestTrainAndInference(unittest.TestCase):
                 use_amp=False,
                 log_dir=log_dir,
                 freeze_backbone_epochs=1,
+                label_smoothing=0.1,
             )
 
             self.assertTrue(ckpt_path.is_file())
             self.assertEqual(summary["epochs_ran"], 2)
+            self.assertAlmostEqual(summary["label_smoothing"], 0.1)
             self.assertGreaterEqual(summary["best_epoch"], 1)
 
             json_path = log_dir / "custom_cnn_history.json"
@@ -119,6 +121,7 @@ class TestTrainAndInference(unittest.TestCase):
             self.assertFalse(reloaded_model.training)
             self.assertEqual(metadata["class_names"], self.CLASS_NAMES)
             self.assertEqual(metadata["img_size"], 64)
+            self.assertAlmostEqual(metadata["label_smoothing"], 0.1)
 
             target_layer = find_target_layer(reloaded_model)
             self.assertIsInstance(target_layer, torch.nn.Conv2d)
