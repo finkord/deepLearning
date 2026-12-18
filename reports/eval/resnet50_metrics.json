@@ -1,0 +1,96 @@
+{
+  "model_name": "resnet50",
+  "checkpoint_path": "models/resnet50_best.pth",
+  "split": "test",
+  "num_samples": 1600,
+  "img_size": 224,
+  "device": "cuda",
+  "class_names": [
+    "glioma",
+    "meningioma",
+    "notumor",
+    "pituitary"
+  ],
+  "total_params": 23516228,
+  "trainable_params": 23516228,
+  "checkpoint_size_mb": 90.01376628875732,
+  "inference_time": {
+    "mean_ms": 7.580170433341967,
+    "median_ms": 7.0284874998378655,
+    "p95_ms": 11.850355850060621,
+    "throughput_img_per_sec": 131.92315513137046
+  },
+  "artifacts": {
+    "confusion_matrix_png": "reports/eval/resnet50_confusion_matrix.png",
+    "roc_curves_png": "reports/eval/resnet50_roc_curves.png"
+  },
+  "accuracy": 0.958125,
+  "macro_precision": 0.9605869281323478,
+  "macro_recall": 0.958125,
+  "macro_f1": 0.9575113635901209,
+  "weighted_precision": 0.9605869281323478,
+  "weighted_recall": 0.958125,
+  "weighted_f1": 0.9575113635901209,
+  "roc_auc_macro": 0.9913528645833334,
+  "roc_auc_weighted": 0.9913528645833333,
+  "per_class": {
+    "glioma": {
+      "precision": 0.9941860465116279,
+      "recall": 0.855,
+      "specificity": 0.9983333333333333,
+      "f1": 0.9193548387096774,
+      "roc_auc": 0.97379375,
+      "support": 400
+    },
+    "meningioma": {
+      "precision": 0.9011494252873563,
+      "recall": 0.98,
+      "specificity": 0.9641666666666666,
+      "f1": 0.9389221556886228,
+      "roc_auc": 0.9943416666666667,
+      "support": 400
+    },
+    "notumor": {
+      "precision": 0.9569377990430622,
+      "recall": 1.0,
+      "specificity": 0.985,
+      "f1": 0.9779951100244498,
+      "roc_auc": 0.9973552083333334,
+      "support": 400
+    },
+    "pituitary": {
+      "precision": 0.9900744416873449,
+      "recall": 0.9975,
+      "specificity": 0.9966666666666667,
+      "f1": 0.9937733499377335,
+      "roc_auc": 0.9999208333333334,
+      "support": 400
+    }
+  },
+  "confusion_matrix": [
+    [
+      342,
+      42,
+      16,
+      0
+    ],
+    [
+      2,
+      392,
+      2,
+      4
+    ],
+    [
+      0,
+      0,
+      400,
+      0
+    ],
+    [
+      0,
+      1,
+      0,
+      399
+    ]
+  ]
+}
