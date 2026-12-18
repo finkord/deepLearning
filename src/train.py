@@ -80,7 +80,7 @@ def build_model(model_name: str, num_classes: int = 4, pretrained: bool = True) 
     """Build a classification model by name.
 
     Tries ``src.model.create_model`` first if available; otherwise supports
-    ``"custom_cnn"`` and ``"efficientnet_b0"``.
+    ``"custom_cnn"``, ``"efficientnet_b0"``, ``"resnet50"``, and ``"vit_b_16"``.
     """
     try:
         from src.model import create_model  # type: ignore
@@ -113,8 +113,42 @@ def build_model(model_name: str, num_classes: int = 4, pretrained: bool = True) 
         )
         return model
 
+    if normalized == "resnet50":
+        try:
+            from torchvision.models import ResNet50_Weights, resnet50
+        except ImportError as exc:
+            raise ImportError(
+                "torchvision is required to build 'resnet50'. "
+                "Install it with `pip install torchvision`."
+            ) from exc
+
+        weights = ResNet50_Weights.DEFAULT if pretrained else None
+        model = resnet50(weights=weights)
+        in_features = model.fc.in_features
+        model.fc = nn.Sequential(
+            nn.Dropout(p=0.3),
+            nn.Linear(in_features, num_classes),
+        )
+        return model
+
+    if normalized == "vit_b_16":
+        try:
+            from torchvision.models import ViT_B_16_Weights, vit_b_16
+        except ImportError as exc:
+            raise ImportError(
+                "torchvision is required to build 'vit_b_16'. "
+                "Install it with `pip install torchvision`."
+            ) from exc
+
+        weights = ViT_B_16_Weights.DEFAULT if pretrained else None
+        model = vit_b_16(weights=weights)
+        in_features = model.heads.head.in_features
+        model.heads.head = nn.Linear(in_features, num_classes)
+        return model
+
     raise ValueError(
-        f"Unsupported model_name={model_name!r}. Expected 'custom_cnn' or 'efficientnet_b0'."
+        f"Unsupported model_name={model_name!r}. "
+        "Expected 'custom_cnn', 'efficientnet_b0', 'resnet50', or 'vit_b_16'."
     )
 
 
@@ -427,11 +461,11 @@ def fit_model(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI arguments for model training."""
     parser = argparse.ArgumentParser(
-        description="Train a Brain Tumor MRI classifier (CustomCNN or EfficientNet-B0)."
+        description="Train a Brain Tumor MRI classifier (CustomCNN, EfficientNet-B0, ResNet50, or ViT-B/16)."
     )
     parser.add_argument(
         "--model",
-        choices=["custom_cnn", "efficientnet_b0"],
+        choices=["custom_cnn", "efficientnet_b0", "resnet50", "vit_b_16"],
         default="custom_cnn",
         help="Model architecture to train.",
     )
@@ -464,7 +498,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--lr",
         type=float,
         default=None,
-        help="Learning rate (defaults to 1e-3 for custom_cnn, 3e-4 for efficientnet_b0).",
+        help="Learning rate (defaults to 1e-3 for custom_cnn, 1e-4 for vit_b_16, 3e-4 otherwise).",
     )
     parser.add_argument("--weight-decay", type=float, default=1e-4, help="AdamW weight decay.")
     parser.add_argument("--patience", type=int, default=5, help="Early stopping patience.")
@@ -518,7 +552,13 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     )
 
     class_names = loaders["class_names"]
-    lr = args.lr if args.lr is not None else (1e-3 if args.model == "custom_cnn" else 3e-4)
+    default_lrs = {
+        "custom_cnn": 1e-3,
+        "efficientnet_b0": 3e-4,
+        "resnet50": 3e-4,
+        "vit_b_16": 1e-4,
+    }
+    lr = args.lr if args.lr is not None else default_lrs.get(args.model, 3e-4)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_model(
         args.model,
