@@ -54,6 +54,13 @@ class TestNotebooksAndApp(unittest.TestCase):
         self.assertEqual(data.get("nbformat"), 4)
         self.assertGreaterEqual(len(data.get("cells", [])), 8)
 
+    def test_vit_notebook_valid_json(self) -> None:
+        nb_path = REPO_ROOT / "notebooks" / "train_vit_colab.ipynb"
+        self.assertTrue(nb_path.is_file())
+        data = json.loads(nb_path.read_text(encoding="utf-8"))
+        self.assertEqual(data.get("nbformat"), 4)
+        self.assertGreaterEqual(len(data.get("cells", [])), 8)
+
     def test_streamlit_app_compiles_and_helpers(self) -> None:
         app_path = REPO_ROOT / "app" / "streamlit_app.py"
         self.assertTrue(app_path.is_file())
