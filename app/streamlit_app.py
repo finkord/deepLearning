@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import sys
 import tempfile
@@ -334,16 +335,31 @@ def _render_single_scan_analysis(
     st.bar_chart(prob_df.set_index("Category")["Probability"], horizontal=True)
 
 
+def _build_batch_cache_key(
+    image_entries: list[tuple[str, bytes]],
+    checkpoint_id: str,
+    use_brain_crop: bool,
+) -> tuple[Any, ...]:
+    """Build a deterministic cache key so UI widget changes do not rerun batch inference."""
+    file_sig = tuple(
+        (name, len(raw_bytes), hashlib.sha1(raw_bytes).hexdigest())
+        for name, raw_bytes in image_entries
+    )
+    return (checkpoint_id, bool(use_brain_crop), file_sig)
+
+
 def _render_batch_analysis(
     image_entries: list[tuple[str, bytes]],
     model: Any | None,
     metadata: dict[str, Any],
+    checkpoint_id: str,
     use_brain_crop: bool,
     enable_gradcam: bool,
     alpha: float,
 ) -> None:
     """Run batch triage across multiple MRI images and provide an interactive Grad-CAM inspector."""
     st.subheader(f"2. Batch Screening Results ({len(image_entries)} scans)")
+    raw_lookup = dict(image_entries)
 
     if model is None:
         st.info(
@@ -354,7 +370,6 @@ def _render_batch_analysis(
             "Select an image to preview preprocessing",
             [name for name, _ in image_entries],
         )
-        raw_lookup = dict(image_entries)
         try:
             pil_img = _decode_rgb_image(raw_lookup[selected_name])
         except Exception as exc:
@@ -374,48 +389,57 @@ def _render_batch_analysis(
 
     class_names = list(metadata.get("class_names", ["glioma", "meningioma", "notumor", "pituitary"]))
     img_size = int(metadata.get("img_size", 224))
+    cache_key = _build_batch_cache_key(image_entries, checkpoint_id, use_brain_crop)
+    cached = st.session_state.get("batch_screening_cache")
 
-    rows: list[dict[str, Any]] = []
-    decoded_images: dict[str, Image.Image] = {}
-    failed_files: list[str] = []
+    if cached is not None and cached.get("key") == cache_key:
+        rows = cached["rows"]
+        failed_files = cached["failed_files"]
+    else:
+        rows = []
+        failed_files = []
 
-    progress = st.progress(0.0, text="Running batch MRI screening...")
-    total = len(image_entries)
-    for idx, (name, raw_bytes) in enumerate(image_entries, start=1):
-        try:
-            pil_img = _decode_rgb_image(raw_bytes)
-        except Exception as exc:
-            failed_files.append(f"{name}: {exc}")
+        progress = st.progress(0.0, text="Running batch MRI screening...")
+        total = len(image_entries)
+        for idx, (name, raw_bytes) in enumerate(image_entries, start=1):
+            try:
+                pil_img = _decode_rgb_image(raw_bytes)
+            except Exception as exc:
+                failed_files.append(f"{name}: {exc}")
+                progress.progress(idx / total, text=f"Processed {idx}/{total} scans...")
+                continue
+
+            start_t = time.perf_counter()
+            res = predict_image(
+                image=pil_img,
+                model=model,
+                class_names=class_names,
+                img_size=img_size,
+                use_brain_crop=use_brain_crop,
+                return_gradcam=False,
+            )
+            elapsed_ms = (time.perf_counter() - start_t) * 1000.0
+            info = format_class_metadata(res["predicted_class"])
+
+            row: dict[str, Any] = {
+                "File": name,
+                "Raw Class": res["predicted_class"],
+                "Predicted Category": info["label"],
+                "Triage Priority": info["priority"],
+                "Confidence (%)": round(float(res["confidence"]) * 100.0, 1),
+                "Inference (ms)": round(elapsed_ms, 1),
+            }
+            for cls in class_names:
+                row[f"P({cls})"] = round(float(res["probabilities"].get(cls, 0.0)), 4)
+            rows.append(row)
             progress.progress(idx / total, text=f"Processed {idx}/{total} scans...")
-            continue
 
-        decoded_images[name] = pil_img
-        start_t = time.perf_counter()
-        res = predict_image(
-            image=pil_img,
-            model=model,
-            class_names=class_names,
-            img_size=img_size,
-            use_brain_crop=use_brain_crop,
-            return_gradcam=False,
-        )
-        elapsed_ms = (time.perf_counter() - start_t) * 1000.0
-        info = format_class_metadata(res["predicted_class"])
-
-        row: dict[str, Any] = {
-            "File": name,
-            "Raw Class": res["predicted_class"],
-            "Predicted Category": info["label"],
-            "Triage Priority": info["priority"],
-            "Confidence (%)": round(float(res["confidence"]) * 100.0, 1),
-            "Inference (ms)": round(elapsed_ms, 1),
+        progress.empty()
+        st.session_state["batch_screening_cache"] = {
+            "key": cache_key,
+            "rows": rows,
+            "failed_files": failed_files,
         }
-        for cls in class_names:
-            row[f"P({cls})"] = round(float(res["probabilities"].get(cls, 0.0)), 4)
-        rows.append(row)
-        progress.progress(idx / total, text=f"Processed {idx}/{total} scans...")
-
-    progress.empty()
 
     if failed_files:
         st.warning(f"Could not read {len(failed_files)} file(s): " + "; ".join(failed_files[:5]))
@@ -486,8 +510,13 @@ def _render_batch_analysis(
         format_func=lambda i: inspect_labels[i],
     )
     chosen_file = inspect_files[chosen_idx]
+    try:
+        chosen_pil = _decode_rgb_image(raw_lookup[chosen_file])
+    except Exception as exc:
+        st.error(f"Could not decode '{chosen_file}': {exc}")
+        return
     _render_single_scan_analysis(
-        pil_image=decoded_images[chosen_file],
+        pil_image=chosen_pil,
         image_source_name=chosen_file,
         model=model,
         metadata=metadata,
@@ -554,18 +583,21 @@ def main() -> None:
 
     model = None
     metadata: dict[str, Any] = {}
+    checkpoint_id = "none"
     load_error: str | None = None
 
     if uploaded_ckpt is not None:
         try:
-            model, metadata = _load_uploaded_checkpoint(
-                uploaded_ckpt.getvalue(), uploaded_ckpt.name
-            )
+            ckpt_bytes = uploaded_ckpt.getvalue()
+            model, metadata = _load_uploaded_checkpoint(ckpt_bytes, uploaded_ckpt.name)
+            checkpoint_id = f"upload:{uploaded_ckpt.name}:{len(ckpt_bytes)}:{hashlib.sha1(ckpt_bytes[:4096]).hexdigest()}"
         except Exception as exc:
             load_error = f"Failed to load uploaded checkpoint: {exc}"
     elif selected_ckpt_path is not None:
         try:
             model, metadata = _load_cached_checkpoint(str(selected_ckpt_path))
+            stat = selected_ckpt_path.stat()
+            checkpoint_id = f"local:{selected_ckpt_path.name}:{stat.st_size}:{stat.st_mtime_ns}"
         except Exception as exc:
             load_error = f"Failed to load checkpoint '{selected_ckpt_path.name}': {exc}"
 
@@ -683,6 +715,7 @@ def main() -> None:
             image_entries=image_entries,
             model=model,
             metadata=metadata,
+            checkpoint_id=checkpoint_id,
             use_brain_crop=use_brain_crop,
             enable_gradcam=enable_gradcam,
             alpha=alpha,
