@@ -1,13 +1,64 @@
-# Python-generated files
+# Python & build artifacts
 __pycache__/
-*.py[oc]
+*.py[cod]
+*$py.class
 build/
 dist/
 wheels/
-*.egg-info
-*.ipynb_checkpoints
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-
-# Virtual environments
-.venv
+# Virtual environments & secrets
+.venv/
+venv/
 .env
+.env.*
+kaggle.json
+.streamlit/secrets.toml
+
+# Jupyter & Colab
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/
+
+# Datasets & archives (fetched via kagglehub in Colab)
+data/*
+!data/.gitkeep
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+# Model weights & training checkpoints
+checkpoints/
+weights/
+models/*.pth
+models/*.pt
+models/*.ckpt
+models/*.onnx
+models/*.h5
+models/*.safetensors
+*.pth
+*.pt
+*.ckpt
+
+# Experiment logs & trackers
+logs/
+runs/
+wandb/
+mlruns/
+lightning_logs/
+*events.out.tfevents*
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
