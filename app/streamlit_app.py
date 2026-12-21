@@ -101,7 +101,8 @@ def _deduplicate_name(name: str, seen: dict[str, int]) -> str:
     if count == 1:
         return name
     p = PurePosixPath(name)
-    return f"{p.stem} ({count}){p.suffix}"
+    parent_prefix = "" if str(p.parent) in ("", ".") else f"{p.parent}/"
+    return f"{parent_prefix}{p.stem} ({count}){p.suffix}"
 
 
 def extract_images_from_zip(
@@ -148,7 +149,10 @@ def collect_uploaded_images(
     for uploaded in uploaded_files:
         raw_bytes = uploaded.getvalue()
         name = str(uploaded.name)
-        suffix = Path(name).suffix.lower()
+        posix_path = PurePosixPath(name.replace("\\", "/"))
+        if any(part == "__MACOSX" or part.startswith(".") for part in posix_path.parts):
+            continue
+        suffix = posix_path.suffix.lower()
 
         if suffix == ".zip":
             remaining = max(0, max_files - len(entries))
@@ -285,6 +289,25 @@ def _render_single_scan_analysis(
             )
         else:
             st.info("Grad-CAM is disabled in the sidebar.")
+
+    if enable_gradcam and result["overlay_image"] is not None:
+        st.markdown(
+            """
+            <div style="margin-top: 0.5rem; margin-bottom: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid rgba(128, 128, 128, 0.35);">
+                <div style="font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem;">
+                    Grad-CAM Color Scale (Model Attention Intensity)
+                </div>
+                <div style="height: 10px; border-radius: 999px; background: linear-gradient(90deg, #00008f 0%, #0066ff 25%, #00e6a8 50%, #ffdd00 75%, #ff1e00 100%); margin-bottom: 0.5rem;"></div>
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem;">
+                    <span><strong style="color: #3b82f6;">Blue</strong> — Low attention (background / healthy tissue)</span>
+                    <span><strong style="color: #10b981;">Cyan / Green</strong> — Mild supporting context</span>
+                    <span><strong style="color: #f59e0b;">Yellow / Orange</strong> — Moderate attention</span>
+                    <span><strong style="color: #ef4444;">Red</strong> — High attention (key region driving prediction)</span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     st.subheader("Screening Result")
     info = format_class_metadata(result["predicted_class"])
@@ -567,24 +590,52 @@ def main() -> None:
             "You can still upload MRI images below to preview the brain-cropping preprocessing."
         )
 
-    st.subheader("1. Upload MRI Scan(s), ZIP Folder, or Local Directory")
+    st.subheader("1. Upload MRI Scan(s), Folder, ZIP, or Local Directory")
     input_mode = st.radio(
         "Input Source",
-        options=["Upload Image(s) or ZIP Folder", "Local Folder Path", "Sample Image (data/samples/)"],
+        options=[
+            "Upload Image(s) or ZIP",
+            "Upload Folder (Drag & Drop)",
+            "Local Folder Path",
+            "Sample Image (data/samples/)",
+        ],
         horizontal=True,
     )
 
     image_entries: list[tuple[str, bytes]] = []
     source_warnings: list[str] = []
 
-    if input_mode == "Upload Image(s) or ZIP Folder":
+    if input_mode == "Upload Image(s) or ZIP":
         uploaded_files = st.file_uploader(
             "Upload one or more MRI images (Ctrl+A in folder) or a .zip archive of a folder",
             type=["jpg", "jpeg", "png", "bmp", "webp", "zip"],
             accept_multiple_files=True,
+            key="uploader_files_or_zip",
         )
         if uploaded_files:
             image_entries, source_warnings = collect_uploaded_images(uploaded_files)
+
+    elif input_mode == "Upload Folder (Drag & Drop)":
+        try:
+            folder_files = st.file_uploader(
+                "Drag and drop an entire folder of MRI scans (or click Browse to pick a folder)",
+                type=["jpg", "jpeg", "png", "bmp", "webp"],
+                accept_multiple_files="directory",
+                key="uploader_directory",
+            )
+        except (TypeError, ValueError):
+            st.info(
+                "Your installed Streamlit version does not support native directory upload "
+                "(requires Streamlit >= 1.47). Falling back to multi-file / ZIP upload."
+            )
+            folder_files = st.file_uploader(
+                "Select all images inside a folder (Ctrl+A) or upload a .zip archive",
+                type=["jpg", "jpeg", "png", "bmp", "webp", "zip"],
+                accept_multiple_files=True,
+                key="uploader_directory_fallback",
+            )
+        if folder_files:
+            image_entries, source_warnings = collect_uploaded_images(folder_files)
 
     elif input_mode == "Local Folder Path":
         default_folder = str(SAMPLES_DIR) if SAMPLES_DIR.is_dir() else ""
