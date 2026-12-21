@@ -67,10 +67,14 @@ class TestNotebooksAndApp(unittest.TestCase):
         py_compile.compile(str(app_path), doraise=True)
 
         if HAS_STREAMLIT and HAS_TORCH and HAS_PIL:
+            import io
+            import zipfile
             from app.streamlit_app import (
                 discover_checkpoints,
                 discover_sample_images,
+                extract_images_from_zip,
                 format_class_metadata,
+                load_images_from_directory,
             )
 
             info = format_class_metadata("glioma")
@@ -84,6 +88,26 @@ class TestNotebooksAndApp(unittest.TestCase):
                 tmp_path = Path(tmp)
                 self.assertEqual(discover_checkpoints(tmp_path / "missing"), [])
                 self.assertEqual(discover_sample_images(tmp_path / "missing"), [])
+
+                # Verify folder and ZIP batch helpers
+                sub = tmp_path / "batch" / "nested"
+                sub.mkdir(parents=True, exist_ok=True)
+                (sub / "scan1.png").write_bytes(b"fake-png-1")
+                (sub / "notes.txt").write_text("ignore me", encoding="utf-8")
+                dir_entries, dir_warnings = load_images_from_directory(tmp_path / "batch")
+                self.assertEqual(len(dir_entries), 1)
+                self.assertEqual(dir_entries[0][0], "nested/scan1.png")
+                self.assertEqual(dir_warnings, [])
+
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w") as zf:
+                    zf.writestr("folder/a.jpg", b"fake-jpg")
+                    zf.writestr("__MACOSX/._a.jpg", b"junk")
+                    zf.writestr("folder/readme.txt", b"ignore")
+                zip_entries, zip_warnings = extract_images_from_zip(buf.getvalue())
+                self.assertEqual(len(zip_entries), 1)
+                self.assertEqual(zip_entries[0][0], "folder/a.jpg")
+                self.assertEqual(zip_warnings, [])
 
 
 @unittest.skipUnless(
