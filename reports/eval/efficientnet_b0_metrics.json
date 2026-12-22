@@ -4,7 +4,7 @@
   "split": "test",
   "num_samples": 1600,
   "img_size": 224,
-  "device": "cpu",
+  "device": "cuda",
   "class_names": [
     "glioma",
     "meningioma",
@@ -15,10 +15,10 @@
   "trainable_params": 4012672,
   "checkpoint_size_mb": 15.597416877746582,
   "inference_time": {
-    "mean_ms": 120.1411044999683,
-    "median_ms": 127.02471599982346,
-    "p95_ms": 142.72122635015873,
-    "throughput_img_per_sec": 8.323545918460104
+    "mean_ms": 8.496130199985904,
+    "median_ms": 8.248579999929007,
+    "p95_ms": 10.511676849955617,
+    "throughput_img_per_sec": 117.70064446536601
   },
   "artifacts": {
     "confusion_matrix_png": "reports/eval/efficientnet_b0_confusion_matrix.png",
@@ -31,15 +31,15 @@
   "weighted_precision": 0.9563781892303227,
   "weighted_recall": 0.9525,
   "weighted_f1": 0.951589489259002,
-  "roc_auc_macro": 0.9802307291666668,
-  "roc_auc_weighted": 0.9802307291666666,
+  "roc_auc_macro": 0.9801640625000001,
+  "roc_auc_weighted": 0.9801640625,
   "per_class": {
     "glioma": {
       "precision": 0.9969879518072289,
       "recall": 0.8275,
       "specificity": 0.9991666666666666,
       "f1": 0.9043715846994536,
-      "roc_auc": 0.9396083333333333,
+      "roc_auc": 0.9393916666666667,
       "support": 400
     },
     "meningioma": {
@@ -47,7 +47,7 @@
       "recall": 0.99,
       "specificity": 0.9575,
       "f1": 0.935064935064935,
-      "roc_auc": 0.9818166666666668,
+      "roc_auc": 0.9817687500000001,
       "support": 400
     },
     "notumor": {
@@ -55,7 +55,7 @@
       "recall": 1.0,
       "specificity": 0.9825,
       "f1": 0.97442143727162,
-      "roc_auc": 0.9995333333333333,
+      "roc_auc": 0.99953125,
       "support": 400
     },
     "pituitary": {
