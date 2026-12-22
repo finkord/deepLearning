@@ -4,7 +4,7 @@
   "split": "test",
   "num_samples": 1600,
   "img_size": 224,
-  "device": "cpu",
+  "device": "cuda",
   "class_names": [
     "glioma",
     "meningioma",
@@ -15,47 +15,47 @@
   "trainable_params": 389924,
   "checkpoint_size_mb": 1.5016679763793945,
   "inference_time": {
-    "mean_ms": 44.65915023333006,
-    "median_ms": 43.15040550000049,
-    "p95_ms": 54.227016449999596,
-    "throughput_img_per_sec": 22.391827761507184
+    "mean_ms": 1.0812680999947588,
+    "median_ms": 1.0729564999962804,
+    "p95_ms": 1.1225928000015983,
+    "throughput_img_per_sec": 924.8400096191197
   },
   "artifacts": {
     "confusion_matrix_png": "reports/eval/custom_cnn_confusion_matrix.png",
     "roc_curves_png": "reports/eval/custom_cnn_roc_curves.png"
   },
-  "accuracy": 0.831875,
-  "macro_precision": 0.8527993336138681,
-  "macro_recall": 0.831875,
-  "macro_f1": 0.8286968514323141,
-  "weighted_precision": 0.8527993336138681,
-  "weighted_recall": 0.831875,
-  "weighted_f1": 0.8286968514323143,
-  "roc_auc_macro": 0.948209375,
-  "roc_auc_weighted": 0.9482093750000001,
+  "accuracy": 0.833125,
+  "macro_precision": 0.8539007240044336,
+  "macro_recall": 0.833125,
+  "macro_f1": 0.8299165544740525,
+  "weighted_precision": 0.8539007240044337,
+  "weighted_recall": 0.833125,
+  "weighted_f1": 0.8299165544740525,
+  "roc_auc_macro": 0.9481953125,
+  "roc_auc_weighted": 0.9481953125,
   "per_class": {
     "glioma": {
       "precision": 0.984251968503937,
       "recall": 0.625,
       "specificity": 0.9966666666666667,
       "f1": 0.764525993883792,
-      "roc_auc": 0.9012687500000001,
+      "roc_auc": 0.9012916666666667,
       "support": 400
     },
     "meningioma": {
-      "precision": 0.7120535714285714,
-      "recall": 0.7975,
+      "precision": 0.7133333333333334,
+      "recall": 0.8025,
       "specificity": 0.8925,
-      "f1": 0.7523584905660378,
-      "roc_auc": 0.9117208333333333,
+      "f1": 0.7552941176470588,
+      "roc_auc": 0.9116708333333333,
       "support": 400
     },
     "notumor": {
-      "precision": 0.7861386138613862,
+      "precision": 0.7892644135188867,
       "recall": 0.9925,
-      "specificity": 0.91,
-      "f1": 0.8773480662983425,
-      "roc_auc": 0.9905291666666667,
+      "specificity": 0.9116666666666666,
+      "f1": 0.8792912513842747,
+      "roc_auc": 0.9904999999999999,
       "support": 400
     },
     "pituitary": {
@@ -76,8 +76,8 @@
     ],
     [
       4,
-      319,
-      55,
+      321,
+      53,
       22
     ],
     [

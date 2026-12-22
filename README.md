@@ -115,7 +115,7 @@ Open `http://localhost:8501` in your browser. You can:
 
 ### Option A — Google Colab (GPU, Zero Local Setup)
 
-The dataset (~7,023 MRI images) is fetched automatically inside Colab via `kagglehub` — no manual dataset download required.
+The dataset (7,200 MRI images: 5,600 Training + 1,600 Testing) is fetched automatically inside Colab via `kagglehub` — no manual dataset download required.
 
 - **EDA:** `notebooks/01_eda.ipynb`
 - **CustomCNN & EfficientNet-B0 + Interactive Upload/Gradio:** [Open in Colab](https://colab.research.google.com/github/finkord/deepLearning/blob/dev/notebooks/train_colab.ipynb)
@@ -150,10 +150,10 @@ python -m unittest discover -s tests -v
 | **`resnet50`** | **95.81%** | **96.06%** | **95.81%** | **95.75%** | **99.14%** | 7.58 ms *(CUDA)* | 23.52M | 90.01 MB |
 | **`vit_b_16`** | 95.25% | 95.52% | 95.25% | 95.17% | **99.14%** | 15.29 ms *(CUDA)* | 85.80M | 327.37 MB |
 | **`efficientnet_b0`** *(LS=0.1)* | 95.25% | 95.64% | 95.25% | 95.16% | 98.02% | 8.50 ms *(CUDA)* | **4.01M** | **15.60 MB** |
-| **`custom_cnn`** *(baseline)* | 83.19% | 85.28% | 83.19% | 82.87% | 94.82% | 44.66 ms *(CPU)* | **0.39M** | **1.50 MB** |
+| **`custom_cnn`** *(baseline)* | 83.31% | 85.39% | 83.31% | 82.99% | 94.82% | **1.08 ms** *(CUDA)* | **0.39M** | **1.50 MB** |
 
 ### Key Takeaways
-- **Transfer Learning Impact:** Pretrained architectures outperform the from-scratch `CustomCNN` baseline by **+12.1 to +12.6 percentage points** on test accuracy and produce dramatically cleaner tumor-focused Grad-CAM localizations.
+- **Transfer Learning Impact:** Pretrained architectures outperform the from-scratch `CustomCNN` baseline by **+11.9 to +12.5 percentage points** on test accuracy and produce dramatically cleaner tumor-focused Grad-CAM localizations.
 - **Best Accuracy:** `ResNet50` leads overall with **95.81% accuracy** and **99.14% ROC-AUC**.
 - **Best Efficiency / Deployment Trade-off:** `EfficientNet-B0` (trained with 3-epoch backbone warmup + `label_smoothing=0.1`) matches `ViT-B/16` at **95.25% accuracy** with well-calibrated probabilities while being **21x smaller** (`15.60 MB` vs `327.37 MB`) and nearly **6x smaller** than `ResNet50`.
 
