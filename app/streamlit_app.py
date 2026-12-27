@@ -32,19 +32,19 @@ COMPARISON_CSV = REPO_ROOT / "reports" / "model_comparison.csv"
 RELEASE_BASE_URL = "https://github.com/finkord/deepLearning/releases/download/v0.1-models"
 RELEASE_CHECKPOINTS: dict[str, dict[str, str]] = {
     "efficientnet_b0_best.pth": {
-        "label": "EfficientNet-B0 (15.6 MB · Recommended)",
+        "label": "EfficientNet-B0 · Recommended (15.6 MB)",
         "url": f"{RELEASE_BASE_URL}/efficientnet_b0_best.pth",
     },
     "resnet50_best.pth": {
-        "label": "ResNet50 (90.0 MB · Highest Accuracy)",
+        "label": "ResNet50 · Highest Accuracy (90.0 MB)",
         "url": f"{RELEASE_BASE_URL}/resnet50_best.pth",
     },
     "vit_b_16_best.pth": {
-        "label": "ViT-B/16 (327.4 MB · Heavyweight)",
+        "label": "ViT-B/16 · Heavyweight (327.4 MB)",
         "url": f"{RELEASE_BASE_URL}/vit_b_16_best.pth",
     },
     "custom_cnn_best.pth": {
-        "label": "Custom CNN (1.5 MB · Baseline)",
+        "label": "Custom CNN · Baseline (1.5 MB)",
         "url": f"{RELEASE_BASE_URL}/custom_cnn_best.pth",
     },
 }
@@ -283,6 +283,100 @@ def _load_uploaded_checkpoint(file_bytes: bytes, file_name: str) -> tuple[Any, d
         tmp_path.unlink(missing_ok=True)
 
 
+def _inject_custom_css() -> None:
+    """Apply clean, healthcare-grade styling that works cleanly in both light and dark themes."""
+    st.markdown(
+        """
+        <style>
+            .block-container {
+                padding-top: 1.4rem;
+                padding-bottom: 2.5rem;
+                max-width: 1180px;
+            }
+            .ns-hero {
+                background: linear-gradient(125deg, #062633 0%, #0D5B66 65%, #0F8A86 100%);
+                border-radius: 14px;
+                padding: 1.5rem 1.85rem;
+                margin-bottom: 1.15rem;
+                color: #ffffff;
+            }
+            .ns-hero-kicker {
+                font-size: 0.74rem;
+                font-weight: 700;
+                letter-spacing: 0.11em;
+                text-transform: uppercase;
+                color: #5EEAD4;
+                margin-bottom: 0.3rem;
+            }
+            .ns-hero-title {
+                font-size: 1.95rem;
+                font-weight: 800;
+                letter-spacing: -0.02em;
+                line-height: 1.15;
+                margin: 0 0 0.35rem 0;
+                color: #ffffff;
+            }
+            .ns-hero-sub {
+                font-size: 0.96rem;
+                color: #CCFBF1;
+                margin: 0;
+            }
+            .ns-disclaimer {
+                font-size: 0.82rem;
+                padding: 0.6rem 0.95rem;
+                border-radius: 10px;
+                border: 1px solid rgba(15, 138, 134, 0.28);
+                background: rgba(15, 138, 134, 0.08);
+                margin-bottom: 1.35rem;
+                line-height: 1.45;
+            }
+            .ns-triage-high {
+                border-left: 4px solid #EF4444;
+                background: rgba(239, 68, 68, 0.10);
+                padding: 0.9rem 1.1rem;
+                border-radius: 10px;
+                margin: 0.75rem 0 1.25rem 0;
+            }
+            .ns-triage-routine {
+                border-left: 4px solid #10B981;
+                background: rgba(16, 185, 129, 0.10);
+                padding: 0.9rem 1.1rem;
+                border-radius: 10px;
+                margin: 0.75rem 0 1.25rem 0;
+            }
+            .ns-triage-title {
+                font-weight: 700;
+                font-size: 0.96rem;
+                margin-bottom: 0.2rem;
+            }
+            .ns-triage-desc {
+                font-size: 0.88rem;
+                opacity: 0.92;
+                margin: 0;
+            }
+            [data-testid="stMetric"] {
+                border: 1px solid rgba(128, 128, 128, 0.22);
+                border-radius: 10px;
+                padding: 0.85rem 1rem;
+                background: rgba(128, 128, 128, 0.04);
+            }
+            [data-testid="stFileUploader"] section {
+                border-radius: 12px;
+            }
+            .ns-section-label {
+                font-size: 0.76rem;
+                font-weight: 700;
+                letter-spacing: 0.09em;
+                text-transform: uppercase;
+                color: #0F8A86;
+                margin-bottom: 0.15rem;
+            }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def _render_single_scan_analysis(
     pil_image: Image.Image,
     image_source_name: str,
@@ -294,7 +388,8 @@ def _render_single_scan_analysis(
     section_prefix: str = "2",
 ) -> None:
     """Render visual analysis, triage metrics, and probability distribution for one MRI scan."""
-    st.subheader(f"{section_prefix}. Visual Analysis ({image_source_name})")
+    st.markdown(f'<div class="ns-section-label">Visual Analysis</div>', unsafe_allow_html=True)
+    st.subheader(f"{image_source_name}")
 
     if model is None:
         cropped_preview = crop_brain(pil_image) if use_brain_crop else pil_image.copy()
@@ -321,11 +416,38 @@ def _render_single_scan_analysis(
     )
     elapsed_ms = (time.perf_counter() - start_t) * 1000.0
 
+    info = format_class_metadata(result["predicted_class"])
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Predicted Category", info["label"])
+    m2.metric("Model Confidence", f"{result['confidence']:.1%}")
+    m3.metric("Inference Time", f"{elapsed_ms:.1f} ms")
+
+    if result["predicted_class"].lower() == "notumor":
+        st.markdown(
+            f"""
+            <div class="ns-triage-routine">
+                <div class="ns-triage-title">Triage Status: {info['priority']}</div>
+                <p class="ns-triage-desc">{info['description']}</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            f"""
+            <div class="ns-triage-high">
+                <div class="ns-triage-title">Triage Status: {info['priority']}</div>
+                <p class="ns-triage-desc">{info['description']}</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
     c1, c2, c3 = st.columns(3)
     with c1:
         st.image(pil_image, caption="Original MRI", use_container_width=True)
     with c2:
-        crop_cap = "Cropped MRI" if use_brain_crop else "Preprocessed MRI (No Crop)"
+        crop_cap = "Brain-Cropped MRI" if use_brain_crop else "Unmodified MRI"
         st.image(result["cropped_image"], caption=crop_cap, use_container_width=True)
     with c3:
         if enable_gradcam and result["overlay_image"] is not None:
@@ -335,41 +457,28 @@ def _render_single_scan_analysis(
                 use_container_width=True,
             )
         else:
-            st.info("Grad-CAM is disabled in the sidebar.")
+            st.info("Grad-CAM overlay is turned off in the sidebar.")
 
     if enable_gradcam and result["overlay_image"] is not None:
         st.markdown(
             """
-            <div style="margin-top: 0.5rem; margin-bottom: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid rgba(128, 128, 128, 0.35);">
-                <div style="font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem;">
-                    Grad-CAM Color Scale (Model Attention Intensity)
+            <div style="margin-top: 0.4rem; margin-bottom: 1.1rem; padding: 0.75rem 1rem; border-radius: 10px; border: 1px solid rgba(128, 128, 128, 0.25);">
+                <div style="font-size: 0.82rem; font-weight: 700; margin-bottom: 0.45rem;">
+                    Grad-CAM Attention Intensity
                 </div>
-                <div style="height: 10px; border-radius: 999px; background: linear-gradient(90deg, #00008f 0%, #0066ff 25%, #00e6a8 50%, #ffdd00 75%, #ff1e00 100%); margin-bottom: 0.5rem;"></div>
-                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem;">
-                    <span><strong style="color: #3b82f6;">Blue</strong> — Low attention (background / healthy tissue)</span>
-                    <span><strong style="color: #10b981;">Cyan / Green</strong> — Mild supporting context</span>
+                <div style="height: 9px; border-radius: 999px; background: linear-gradient(90deg, #00008f 0%, #0066ff 25%, #00e6a8 50%, #ffdd00 75%, #ff1e00 100%); margin-bottom: 0.5rem;"></div>
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.79rem;">
+                    <span><strong style="color: #3b82f6;">Blue</strong> — Low attention</span>
+                    <span><strong style="color: #10b981;">Cyan / Green</strong> — Mild context</span>
                     <span><strong style="color: #f59e0b;">Yellow / Orange</strong> — Moderate attention</span>
-                    <span><strong style="color: #ef4444;">Red</strong> — High attention (key region driving prediction)</span>
+                    <span><strong style="color: #ef4444;">Red</strong> — High attention (key region)</span>
                 </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-    st.subheader("Screening Result")
-    info = format_class_metadata(result["predicted_class"])
-
-    m1, m2, m3 = st.columns(3)
-    m1.metric("Predicted Category", info["label"])
-    m2.metric("Model Confidence", f"{result['confidence']:.1%}")
-    m3.metric("Inference Time", f"{elapsed_ms:.1f} ms")
-
-    if result["predicted_class"].lower() == "notumor":
-        st.success(f"Triage Status: {info['priority']} - {info['description']}")
-    else:
-        st.error(f"Triage Status: {info['priority']} - {info['description']}")
-
-    st.subheader("Class Probability Distribution")
+    st.markdown('<div class="ns-section-label">Confidence Breakdown</div>', unsafe_allow_html=True)
     prob_rows = [
         {
             "Category": format_class_metadata(cls)["label"],
@@ -576,64 +685,61 @@ def _render_batch_analysis(
 def main() -> None:
     """Render the Streamlit web application."""
     st.set_page_config(
-        page_title="Brain Tumor MRI Screening Assistant",
+        page_title="NeuroScan AI — Brain Tumor MRI Screening",
         layout="wide",
+        initial_sidebar_state="expanded",
     )
+    _inject_custom_css()
 
-    st.title("Brain Tumor MRI Screening Assistant")
-    st.caption(
-        "Deep Learning decision-support prototype for brain MRI triage and visual explainability (Grad-CAM)."
-    )
-
-    st.warning(
-        "Medical Disclaimer: This application is an educational decision-support prototype "
-        "trained on public MRI datasets. It is NOT a certified medical device and must NOT be "
-        "used as a substitute for professional radiological diagnosis."
+    st.markdown(
+        """
+        <div class="ns-hero">
+            <div class="ns-hero-kicker">AI-Assisted MRI Triage Prototype</div>
+            <h1 class="ns-hero-title">NeuroScan AI</h1>
+            <p class="ns-hero-sub">
+                Automated brain MRI screening with priority triage and transparent Grad-CAM visual explanations.
+            </p>
+        </div>
+        <div class="ns-disclaimer">
+            <strong>Medical Disclaimer:</strong> Educational decision-support prototype trained on public MRI datasets.
+            Not a certified medical device and not a substitute for professional radiological diagnosis.
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     device_label = (
-        f"CUDA ({torch.cuda.get_device_name(0)})" if torch.cuda.is_available() else "CPU"
+        f"GPU ({torch.cuda.get_device_name(0)})" if torch.cuda.is_available() else "CPU"
     )
 
     with st.sidebar:
-        st.header("Model & Controls")
-        st.text(f"Compute Device: {device_label}")
+        st.markdown("### Screening Settings")
 
         local_checkpoints = {p.name: p for p in discover_checkpoints()}
-        # Keep release models first (EfficientNet-B0 as fast default), plus any extra local .pth files
         ordered_names: list[str] = list(RELEASE_CHECKPOINTS.keys()) + [
             name for name in sorted(local_checkpoints.keys()) if name not in RELEASE_CHECKPOINTS
         ]
 
         def _format_ckpt_option(name: str) -> str:
-            base = RELEASE_CHECKPOINTS[name]["label"] if name in RELEASE_CHECKPOINTS else name
-            if name in local_checkpoints:
-                return f"{base} [local]"
-            return f"{base} [auto-download]"
+            return RELEASE_CHECKPOINTS[name]["label"] if name in RELEASE_CHECKPOINTS else name
 
         chosen_name = st.selectbox(
-            "Select Model Checkpoint",
+            "AI Model",
             ordered_names,
             format_func=_format_ckpt_option,
-            help="Models not present in models/ are downloaded automatically once from GitHub Releases.",
+            help="Switch between our 4 benchmarked deep learning architectures.",
         )
         selected_ckpt_path: Path | None = local_checkpoints.get(chosen_name)
         selected_release_name: str | None = (
             chosen_name if selected_ckpt_path is None and chosen_name in RELEASE_CHECKPOINTS else None
         )
 
-        uploaded_ckpt = st.file_uploader(
-            "Or upload a custom .pth checkpoint",
-            type=["pth"],
-            help="Upload a checkpoint exported from train_colab.ipynb or train_resnet50_colab.ipynb.",
-        )
-
         st.divider()
-        st.subheader("Preprocessing & Explainability")
-        use_brain_crop = st.checkbox("Apply Brain Cropping", value=True)
-        enable_gradcam = st.checkbox("Enable Grad-CAM Heatmap", value=True)
+        st.markdown("#### Visual Options")
+        use_brain_crop = st.toggle("Automatic Brain Cropping", value=True)
+        enable_gradcam = st.toggle("Grad-CAM Attention Overlay", value=True)
         alpha = st.slider(
-            "Heatmap Opacity (alpha)",
+            "Overlay Opacity",
             min_value=0.1,
             max_value=0.8,
             value=0.4,
@@ -646,68 +752,58 @@ def main() -> None:
     checkpoint_id = "none"
     load_error: str | None = None
 
-    if uploaded_ckpt is not None:
+    if selected_ckpt_path is None and selected_release_name is not None:
         try:
-            ckpt_bytes = uploaded_ckpt.getvalue()
-            model, metadata = _load_uploaded_checkpoint(ckpt_bytes, uploaded_ckpt.name)
-            checkpoint_id = f"upload:{uploaded_ckpt.name}:{len(ckpt_bytes)}:{hashlib.sha1(ckpt_bytes[:4096]).hexdigest()}"
+            with st.spinner("Preparing selected AI model..."):
+                selected_ckpt_path = ensure_release_checkpoint(selected_release_name)
         except Exception as exc:
-            load_error = f"Failed to load uploaded checkpoint: {exc}"
-    else:
-        if selected_ckpt_path is None and selected_release_name is not None:
-            try:
-                with st.spinner(f"Downloading {selected_release_name} from GitHub Releases..."):
-                    selected_ckpt_path = ensure_release_checkpoint(selected_release_name)
-            except Exception as exc:
-                load_error = f"Failed to download '{selected_release_name}' from GitHub Releases: {exc}"
+            load_error = f"Could not download model weights: {exc}"
 
-        if selected_ckpt_path is not None and load_error is None:
-            try:
-                model, metadata = _load_cached_checkpoint(str(selected_ckpt_path))
-                stat = selected_ckpt_path.stat()
-                checkpoint_id = f"local:{selected_ckpt_path.name}:{stat.st_size}:{stat.st_mtime_ns}"
-            except Exception as exc:
-                load_error = f"Failed to load checkpoint '{selected_ckpt_path.name}': {exc}"
+    if selected_ckpt_path is not None and load_error is None:
+        try:
+            model, metadata = _load_cached_checkpoint(str(selected_ckpt_path))
+            stat = selected_ckpt_path.stat()
+            checkpoint_id = f"local:{selected_ckpt_path.name}:{stat.st_size}:{stat.st_mtime_ns}"
+        except Exception as exc:
+            load_error = f"Could not load model: {exc}"
 
     with st.sidebar:
         if load_error:
             st.error(load_error)
         elif model is not None:
             st.divider()
-            st.subheader("Loaded Model Info")
-            st.write(f"Architecture: `{metadata.get('model_name', 'unknown')}`")
-            st.write(f"Input Size: `{metadata.get('img_size', 224)}x{metadata.get('img_size', 224)}`")
-            best_val_acc = metadata.get("best_val_acc")
-            if isinstance(best_val_acc, (int, float)):
-                st.write(f"Best Val Accuracy: `{best_val_acc:.2%}`")
-            st.write(f"Classes: `{', '.join(metadata.get('class_names', []))}`")
+            with st.expander("Model Details", expanded=False):
+                st.caption(f"Compute: **{device_label}**")
+                st.caption(f"Architecture: `{metadata.get('model_name', 'unknown')}`")
+                st.caption(f"Input Resolution: `{metadata.get('img_size', 224)}×{metadata.get('img_size', 224)}`")
+                best_val_acc = metadata.get("best_val_acc")
+                if isinstance(best_val_acc, (int, float)):
+                    st.caption(f"Validation Accuracy: **{best_val_acc:.2%}**")
 
     if model is None:
-        st.info(
-            "No trained model checkpoint is currently loaded. To run full tumor classification "
-            "and Grad-CAM, place trained `.pth` files (e.g., `resnet50_best.pth`, "
-            "`efficientnet_b0_best.pth`) into the `models/` directory or upload one in the sidebar. "
-            "You can still upload MRI images below to preview the brain-cropping preprocessing."
-        )
+        st.info("Select an AI model in the sidebar to begin screening.")
 
-    st.subheader("1. Upload MRI Scan(s), Folder, ZIP, or Local Directory")
+    st.markdown('<div class="ns-section-label">Step 1 · Input</div>', unsafe_allow_html=True)
+    st.subheader("Upload Brain MRI Scan(s)")
+
+    sample_images = discover_sample_images()
+    mode_options = ["Images or ZIP", "Folder (Drag & Drop)"]
+    if sample_images:
+        mode_options.append("Sample Scans")
+
     input_mode = st.radio(
-        "Input Source",
-        options=[
-            "Upload Image(s) or ZIP",
-            "Upload Folder (Drag & Drop)",
-            "Local Folder Path",
-            "Sample Image (data/samples/)",
-        ],
+        "Upload mode",
+        options=mode_options,
         horizontal=True,
+        label_visibility="collapsed",
     )
 
     image_entries: list[tuple[str, bytes]] = []
     source_warnings: list[str] = []
 
-    if input_mode == "Upload Image(s) or ZIP":
+    if input_mode == "Images or ZIP":
         uploaded_files = st.file_uploader(
-            "Upload one or more MRI images (Ctrl+A in folder) or a .zip archive of a folder",
+            "Drop one or more MRI scans (JPG, PNG) or a .zip archive",
             type=["jpg", "jpeg", "png", "bmp", "webp", "zip"],
             accept_multiple_files=True,
             key="uploader_files_or_zip",
@@ -715,21 +811,17 @@ def main() -> None:
         if uploaded_files:
             image_entries, source_warnings = collect_uploaded_images(uploaded_files)
 
-    elif input_mode == "Upload Folder (Drag & Drop)":
+    elif input_mode == "Folder (Drag & Drop)":
         try:
             folder_files = st.file_uploader(
-                "Drag and drop an entire folder of MRI scans (or click Browse to pick a folder)",
+                "Drop an entire folder of MRI scans (or click Browse to pick a folder)",
                 type=["jpg", "jpeg", "png", "bmp", "webp"],
                 accept_multiple_files="directory",
                 key="uploader_directory",
             )
         except (TypeError, ValueError):
-            st.info(
-                "Your installed Streamlit version does not support native directory upload "
-                "(requires Streamlit >= 1.47). Falling back to multi-file / ZIP upload."
-            )
             folder_files = st.file_uploader(
-                "Select all images inside a folder (Ctrl+A) or upload a .zip archive",
+                "Select all MRI images inside a folder (Ctrl+A) or upload a .zip archive",
                 type=["jpg", "jpeg", "png", "bmp", "webp", "zip"],
                 accept_multiple_files=True,
                 key="uploader_directory_fallback",
@@ -737,31 +829,20 @@ def main() -> None:
         if folder_files:
             image_entries, source_warnings = collect_uploaded_images(folder_files)
 
-    elif input_mode == "Local Folder Path":
-        default_folder = str(SAMPLES_DIR) if SAMPLES_DIR.is_dir() else ""
-        folder_input = st.text_input(
-            "Enter local folder path containing MRI images",
-            value=default_folder,
-            placeholder=r"e.g. C:\path\to\Testing\glioma or data/samples",
-        )
-        if folder_input.strip():
-            image_entries, source_warnings = load_images_from_directory(folder_input.strip())
-
     else:
-        sample_images = discover_sample_images()
-        if sample_images:
-            sample_labels = ["None"] + [str(p.relative_to(SAMPLES_DIR)) for p in sample_images]
-            selected_sample = st.selectbox("Pick a sample (data/samples/)", sample_labels)
-            if selected_sample != "None":
-                chosen_path = SAMPLES_DIR / selected_sample
-                image_entries = [(chosen_path.name, chosen_path.read_bytes())]
-        else:
-            st.caption("Tip: put sample test images into `data/samples/` for quick demo selection.")
+        sample_labels = ["Select a sample scan..."] + [
+            str(p.relative_to(SAMPLES_DIR)) for p in sample_images
+        ]
+        selected_sample = st.selectbox("Sample MRI scan", sample_labels)
+        if selected_sample != "Select a sample scan...":
+            chosen_path = SAMPLES_DIR / selected_sample
+            image_entries = [(chosen_path.name, chosen_path.read_bytes())]
 
     for warning_msg in source_warnings:
         st.warning(warning_msg)
 
     if len(image_entries) == 1:
+        st.divider()
         single_name, single_bytes = image_entries[0]
         try:
             pil_image = _decode_rgb_image(single_bytes)
@@ -779,6 +860,7 @@ def main() -> None:
                 section_prefix="2",
             )
     elif len(image_entries) > 1:
+        st.divider()
         _render_batch_analysis(
             image_entries=image_entries,
             model=model,
@@ -789,15 +871,11 @@ def main() -> None:
             alpha=alpha,
         )
 
-    with st.expander("Model Comparison Benchmarks", expanded=False):
-        if COMPARISON_CSV.is_file():
+    if COMPARISON_CSV.is_file():
+        st.divider()
+        with st.expander("Model Comparison Benchmarks (1,600 Held-Out Test Scans)", expanded=False):
             bench_df = pd.read_csv(COMPARISON_CSV)
-            st.dataframe(bench_df, use_container_width=True)
-        else:
-            st.caption(
-                "No benchmark table found at `reports/model_comparison.csv`. "
-                "Run `python -m src.compare_models` after evaluating models to populate this view."
-            )
+            st.dataframe(bench_df, use_container_width=True, hide_index=True)
 
 
 if __name__ == "__main__":
