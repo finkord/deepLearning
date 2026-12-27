@@ -723,11 +723,11 @@ def main() -> None:
         def _format_ckpt_option(name: str) -> str:
             return RELEASE_CHECKPOINTS[name]["label"] if name in RELEASE_CHECKPOINTS else name
 
-        chosen_name = st.selectbox(
+        chosen_name = st.radio(
             "AI Model",
             ordered_names,
             format_func=_format_ckpt_option,
-            help="Switch between our 4 benchmarked deep learning architectures.",
+            help="Switch between our 4 benchmarked deep learning architectures in one click.",
         )
         selected_ckpt_path: Path | None = local_checkpoints.get(chosen_name)
         selected_release_name: str | None = (
