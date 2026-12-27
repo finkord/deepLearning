@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import io
+import shutil
 import sys
 import tempfile
 import time
+import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -26,6 +28,26 @@ from src.preprocessing import crop_brain  # noqa: E402
 MODELS_DIR = REPO_ROOT / "models"
 SAMPLES_DIR = REPO_ROOT / "data" / "samples"
 COMPARISON_CSV = REPO_ROOT / "reports" / "model_comparison.csv"
+
+RELEASE_BASE_URL = "https://github.com/finkord/deepLearning/releases/download/v0.1-models"
+RELEASE_CHECKPOINTS: dict[str, dict[str, str]] = {
+    "efficientnet_b0_best.pth": {
+        "label": "EfficientNet-B0 (15.6 MB · Recommended)",
+        "url": f"{RELEASE_BASE_URL}/efficientnet_b0_best.pth",
+    },
+    "resnet50_best.pth": {
+        "label": "ResNet50 (90.0 MB · Highest Accuracy)",
+        "url": f"{RELEASE_BASE_URL}/resnet50_best.pth",
+    },
+    "vit_b_16_best.pth": {
+        "label": "ViT-B/16 (327.4 MB · Heavyweight)",
+        "url": f"{RELEASE_BASE_URL}/vit_b_16_best.pth",
+    },
+    "custom_cnn_best.pth": {
+        "label": "Custom CNN (1.5 MB · Baseline)",
+        "url": f"{RELEASE_BASE_URL}/custom_cnn_best.pth",
+    },
+}
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 MAX_BATCH_IMAGES = 200
@@ -72,6 +94,30 @@ def discover_checkpoints(models_dir: Path = MODELS_DIR) -> list[Path]:
     if not models_dir.is_dir():
         return []
     return sorted(models_dir.glob("*.pth"))
+
+
+def ensure_release_checkpoint(filename: str, models_dir: Path = MODELS_DIR) -> Path:
+    """Download a pretrained checkpoint from GitHub Releases into ``models_dir`` if missing."""
+    target_path = models_dir / filename
+    if target_path.is_file() and target_path.stat().st_size > 0:
+        return target_path
+
+    if filename not in RELEASE_CHECKPOINTS:
+        raise ValueError(f"Unknown release checkpoint: {filename}")
+
+    models_dir.mkdir(parents=True, exist_ok=True)
+    url = RELEASE_CHECKPOINTS[filename]["url"]
+    tmp_path = models_dir / f".{filename}.downloading"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "NeuroScan-AI-Streamlit/1.0"})
+        with urllib.request.urlopen(req, timeout=180) as response, tmp_path.open("wb") as out_f:
+            shutil.copyfileobj(response, out_f)
+        tmp_path.replace(target_path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+    return target_path
 
 
 def discover_sample_images(samples_dir: Path = SAMPLES_DIR) -> list[Path]:
@@ -553,17 +599,31 @@ def main() -> None:
         st.header("Model & Controls")
         st.text(f"Compute Device: {device_label}")
 
-        local_checkpoints = discover_checkpoints()
-        selected_ckpt_path: Path | None = None
-        if local_checkpoints:
-            ckpt_labels = [p.name for p in local_checkpoints]
-            chosen_name = st.selectbox("Select Checkpoint (models/)", ckpt_labels)
-            selected_ckpt_path = local_checkpoints[ckpt_labels.index(chosen_name)]
-        else:
-            st.info("No .pth checkpoints found in models/. Upload one below or preview preprocessing.")
+        local_checkpoints = {p.name: p for p in discover_checkpoints()}
+        # Keep release models first (EfficientNet-B0 as fast default), plus any extra local .pth files
+        ordered_names: list[str] = list(RELEASE_CHECKPOINTS.keys()) + [
+            name for name in sorted(local_checkpoints.keys()) if name not in RELEASE_CHECKPOINTS
+        ]
+
+        def _format_ckpt_option(name: str) -> str:
+            base = RELEASE_CHECKPOINTS[name]["label"] if name in RELEASE_CHECKPOINTS else name
+            if name in local_checkpoints:
+                return f"{base} [local]"
+            return f"{base} [auto-download]"
+
+        chosen_name = st.selectbox(
+            "Select Model Checkpoint",
+            ordered_names,
+            format_func=_format_ckpt_option,
+            help="Models not present in models/ are downloaded automatically once from GitHub Releases.",
+        )
+        selected_ckpt_path: Path | None = local_checkpoints.get(chosen_name)
+        selected_release_name: str | None = (
+            chosen_name if selected_ckpt_path is None and chosen_name in RELEASE_CHECKPOINTS else None
+        )
 
         uploaded_ckpt = st.file_uploader(
-            "Or upload a .pth checkpoint",
+            "Or upload a custom .pth checkpoint",
             type=["pth"],
             help="Upload a checkpoint exported from train_colab.ipynb or train_resnet50_colab.ipynb.",
         )
@@ -593,13 +653,21 @@ def main() -> None:
             checkpoint_id = f"upload:{uploaded_ckpt.name}:{len(ckpt_bytes)}:{hashlib.sha1(ckpt_bytes[:4096]).hexdigest()}"
         except Exception as exc:
             load_error = f"Failed to load uploaded checkpoint: {exc}"
-    elif selected_ckpt_path is not None:
-        try:
-            model, metadata = _load_cached_checkpoint(str(selected_ckpt_path))
-            stat = selected_ckpt_path.stat()
-            checkpoint_id = f"local:{selected_ckpt_path.name}:{stat.st_size}:{stat.st_mtime_ns}"
-        except Exception as exc:
-            load_error = f"Failed to load checkpoint '{selected_ckpt_path.name}': {exc}"
+    else:
+        if selected_ckpt_path is None and selected_release_name is not None:
+            try:
+                with st.spinner(f"Downloading {selected_release_name} from GitHub Releases..."):
+                    selected_ckpt_path = ensure_release_checkpoint(selected_release_name)
+            except Exception as exc:
+                load_error = f"Failed to download '{selected_release_name}' from GitHub Releases: {exc}"
+
+        if selected_ckpt_path is not None and load_error is None:
+            try:
+                model, metadata = _load_cached_checkpoint(str(selected_ckpt_path))
+                stat = selected_ckpt_path.stat()
+                checkpoint_id = f"local:{selected_ckpt_path.name}:{stat.st_size}:{stat.st_mtime_ns}"
+            except Exception as exc:
+                load_error = f"Failed to load checkpoint '{selected_ckpt_path.name}': {exc}"
 
     with st.sidebar:
         if load_error:
